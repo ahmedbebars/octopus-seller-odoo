@@ -1,7 +1,0 @@
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_seller_os_backend_manager,seller.os.backend.manager,model_seller_os_backend,group_seller_os_manager,1,1,1,1
-access_seller_os_product_map_manager,seller.os.product.map.manager,model_seller_os_product_map,group_seller_os_manager,1,1,1,1
-access_seller_os_sync_log_manager,seller.os.sync.log.manager,model_seller_os_sync_log,group_seller_os_manager,1,0,0,1
-access_seller_os_transaction_manager,seller.os.transaction.manager,model_seller_os_transaction,group_seller_os_manager,1,0,0,0
-access_seller_os_fba_stock_manager,seller.os.fba.stock.manager,model_seller_os_fba_stock,group_seller_os_manager,1,1,0,0
-access_seller_os_return_manager,seller.os.return.manager,model_seller_os_return,group_seller_os_manager,1,1,0,0

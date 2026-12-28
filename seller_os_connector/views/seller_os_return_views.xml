@@ -24,9 +24,9 @@
                 <field name="state" widget="badge" width="72px" decoration-warning="state == 'open'" decoration-success="state == 'stocked'"/>
                 <field name="picking_id" optional="hide"/>
                 <field name="backend_id" optional="hide"/>
-                <button name="action_put_back" type="object" string="Put back" icon="fa-undo" invisible="state != 'open'"
+                <button name="action_put_back" type="object" string="Put back" icon="undo" invisible="state != 'open'"
                         title="The goods are here and can be sold again" groups="stock.group_stock_user"/>
-                <button name="action_close" type="object" string="Close" icon="fa-times" invisible="state != 'open'"
+                <button name="action_close" type="object" string="Close" icon="close" invisible="state != 'open'"
                         title="Damaged, lost or already dealt with: the stock stays as it is"/>
             </list>
         </field>

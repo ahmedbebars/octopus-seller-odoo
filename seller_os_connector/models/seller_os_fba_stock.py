@@ -102,7 +102,7 @@ class SellerOsFbaStock(models.Model):
             raise AccessError(self.env._("Only an inventory administrator can change the stock."))
         rows, done, left = self.filtered("is_different"), 0, []
         for (backend, product), same in rows.grouped(lambda r: (r.backend_id, r.product_id)).items():
-            if product.tracking != "none":
+            if product.tracking in ("lot", "serial"):
                 left.append(self.env._("%s: it is tracked by lots or serial numbers", product.display_name))
                 continue
             location = backend.fba_warehouse_id.lot_stock_id

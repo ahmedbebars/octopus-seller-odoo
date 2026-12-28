@@ -11,18 +11,18 @@
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
-                        <button name="action_view_returns" type="object" class="oe_stat_button" icon="fa-undo"
+                        <button name="action_view_returns" type="object" class="oe_stat_button" icon="undo"
                                 invisible="returns_count == 0">
                             <field name="returns_count" widget="statinfo" string="Returns to check"/>
                         </button>
-                        <button name="action_view_fba_stock" type="object" class="oe_stat_button" icon="fa-cubes"
+                        <button name="action_view_fba_stock" type="object" class="oe_stat_button" icon="inventory_2"
                                 invisible="fba_count == 0">
                             <field name="fba_count" widget="statinfo" string="FBA Stock"/>
                         </button>
-                        <button name="action_view_logs" type="object" class="oe_stat_button" icon="fa-list">
+                        <button name="action_view_logs" type="object" class="oe_stat_button" icon="format_list_bulleted">
                             <field name="log_count" widget="statinfo" string="Sync Logs"/>
                         </button>
-                        <button name="action_view_issues" type="object" class="oe_stat_button" icon="fa-exclamation-triangle"
+                        <button name="action_view_issues" type="object" class="oe_stat_button" icon="warning"
                                 invisible="issue_count == 0">
                             <field name="issue_count" widget="statinfo" string="SKU Issues"/>
                         </button>

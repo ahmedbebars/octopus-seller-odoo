@@ -1,3 +1,4 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 from freezegun import freeze_time
@@ -46,23 +47,27 @@ class TestSellerOsReturns(SellerOsCommon):
         """By someone with inventory rights and no others. They come in at the cost they left with, and the order stays
         delivered and invoiced as it was: Amazon's settlements book the refund."""
         self.product.categ_id = self.env["product.category"].sudo().create({"name": "Average cost", "property_cost_method": "average"})
+        today = fields.Datetime.now()
         self.product.standard_price = 40
-        order = self._sent("402-0000301")
+        with freeze_time(today + timedelta(days=1)):
+            order = self._sent("402-0000301")
         delivery = order.picking_ids
-        self.product.standard_price = 55
+        with freeze_time(today + timedelta(days=2)):
+            self.product.standard_price = 55
         self.api["returns"] = [_back("402-0000301", qty=2)]
         log, row = self._sync(), self._returns()
         self.assertEqual((log.state, row.state, row.sale_order_id, row.product_id, row.qty_back),
                          ("success", "open", order, self.product, 2))
         self.assertEqual((self._on_hand(self.warehouse), self.backend.returns_count), (-2, 1))  # a sync moves no stock
         before = (order.order_line.mapped("qty_delivered"), order.invoice_status)
-        answer = row.with_user(self._user("keeper", ",stock.group_stock_user")).action_put_back()
+        with freeze_time(today + timedelta(days=3)):
+            answer = row.with_user(self._user("keeper", ",stock.group_stock_user")).action_put_back()
         self.assertEqual(answer["params"]["type"], "success")
         self.env.invalidate_all()
         self.assertEqual((row.state, row.picking_id.state, row.picking_id.return_id), ("stocked", "done", delivery))
         self.assertEqual((self._on_hand(self.warehouse), self.backend.returns_count), (0, 0))
         self.assertEqual((order.order_line.mapped("qty_delivered"), order.invoice_status), before)
-        self.assertAlmostEqual(delivery.move_ids.value, 80)
+        self.assertAlmostEqual(delivery.move_ids.value, -80)  # what leaves the stock is a minus in Odoo 20
         self.assertAlmostEqual(row.picking_id.move_ids.value, 80)
         row.action_put_back()  # it is dealt with
         self.assertEqual((self._on_hand(self.warehouse), len(order.picking_ids)), (0, 2))
@@ -82,9 +87,8 @@ class TestSellerOsReturns(SellerOsCommon):
     def test_never_more_than_went_out(self):
         """A return that somebody makes on the delivery by hand counts as well, finished or not."""
         order = self._sent("402-0000303")
-        wizard = self.env["stock.return.picking"].create({"picking_id": order.picking_ids.id})
-        wizard.product_return_moves.quantity = 1
-        by_hand = wizard._create_return()
+        by_hand = order.picking_ids._create_return()
+        by_hand.move_ids.product_uom_qty = 1
         self.api["returns"] = [_back("402-0000303", qty=2)]
         self._sync()
         row = self._returns()

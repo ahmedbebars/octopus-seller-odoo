@@ -1,9 +1,11 @@
-# Amazon Orders Connector for Odoo 19
+# Amazon Orders Connector for Odoo 20
 
 Amazon Egypt, Saudi Arabia and UAE orders, deliveries and settlements in Odoo, every 15 minutes, through an
 [Octopus Seller](https://seller.octopus-networks.com/en/odoo) account.
 
 ![Amazon orders in Odoo](seller_os_connector/static/description/orders.png)
+
+This branch is for Odoo 20. The Odoo 19 version is on the branch [19.0](https://github.com/ahmedbebars/octopus-seller-odoo/tree/19.0).
 
 ## Needs an Octopus Seller account
 

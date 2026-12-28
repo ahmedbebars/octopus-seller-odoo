@@ -32,7 +32,7 @@ class TestSellerOsSync(SellerOsCommon):
         """The menu's list shows Amazon's number and status; the usual lists of sales orders stay as they are."""
         action = self.env.ref("seller_os_connector.sale_order_action_amazon")
         own = self.env.ref("seller_os_connector.sale_order_view_list_amazon")
-        self.assertEqual(action.views[0], (own.id, "list"))
+        self.assertEqual(list(action.views[0]), [own.id, "list"])
         self.assertEqual(action.views[1][1], "form")
         self.assertNotEqual(self.env["sale.order"].get_view(view_type="list")["id"], own.id)
         self.assertIn("seller_os_external_id", self.env["sale.order"].get_view(view_type="form")["arch"])

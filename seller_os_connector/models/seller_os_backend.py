@@ -2,11 +2,11 @@ import ipaddress
 import logging
 import time
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 import psycopg2
-import pytz
 import requests
 
 from odoo import api, fields, models, modules
@@ -210,7 +210,7 @@ class SellerOsBackend(models.Model):
             raise UserError(self.env._("API key is not configured."))
         url = f"{backend.base_url.rstrip('/')}/{path.lstrip('/')}"
         headers = {"Authorization": f"Bearer {backend.api_key}", "Accept": "application/json",
-                   "User-Agent": "odoo-seller-os-connector/19.0"}
+                   "User-Agent": "odoo-seller-os-connector/20.0"}
         try:
             resp = requests.request(method, url, params=params, json=payload, headers=headers, timeout=TIMEOUT)
         except requests.exceptions.RequestException as e:
@@ -356,15 +356,14 @@ class SellerOsBackend(models.Model):
             cron.sudo()._trigger()
 
     def _market_tz(self):
-        # pytz as Odoo itself does: Python's zoneinfo finds no time zones on Windows
-        return pytz.timezone(MARKET_TZ.get(self.company_id.currency_id.name, "UTC"))
+        return ZoneInfo(MARKET_TZ.get(self.company_id.currency_id.name, "UTC"))
 
     def _local_day(self, value):
         """The day an order counts in where the store sells: Amazon's times are in UTC."""
-        return pytz.utc.localize(fields.Datetime.to_datetime(value)).astimezone(self._market_tz()).date()
+        return fields.Datetime.to_datetime(value).replace(tzinfo=timezone.utc).astimezone(self._market_tz()).date()
 
     def _start_of_day(self, day) -> datetime:
-        return self._market_tz().localize(datetime(day.year, day.month, day.day)).astimezone(pytz.utc).replace(tzinfo=None)
+        return datetime(day.year, day.month, day.day, tzinfo=self._market_tz()).astimezone(timezone.utc).replace(tzinfo=None)
 
     # ------------------------------------------------------------------ products
     def _resolve_product(self, line: dict, log):

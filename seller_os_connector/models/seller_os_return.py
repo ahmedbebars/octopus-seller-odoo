@@ -122,7 +122,7 @@ class SellerOsReturn(models.Model):
         for row in self:
             if not row.product_id:
                 raise UserError(self.env._("choose the product of SKU %s first", row.sku or "?"))
-            if row.product_id.tracking != "none":
+            if row.product_id.tracking in ("lot", "serial"):
                 raise UserError(self.env._("%s is tracked by lots or serial numbers: return it from its delivery",
                                            row.product_id.display_name))
         backend = self.backend_id.sudo()
@@ -130,7 +130,7 @@ class SellerOsReturn(models.Model):
             self.sale_order_id = self.env["sale.order"].sudo().search([
                 ("seller_os_backend_id", "=", backend.id), ("seller_os_external_id", "=", self[0].order_ref)], limit=1)
         transfers = self._return_deliveries() if self.sale_order_id else dict.fromkeys(self, self._receive())
-        for picking in self.env["stock.picking"].with_company(self.company_id).union(*transfers.values()):
+        for picking in self.env["stock.picking"].with_company(self.company_id).union(transfers.values()):
             backend._validate_whole(picking)
             if picking.state != "done":  # Odoo asks something instead of doing it
                 raise UserError(self.env._("Odoo couldn't finish its transfer: return it from its delivery"))
@@ -163,14 +163,16 @@ class SellerOsReturn(models.Model):
             if need > 0:
                 raise UserError(self.env._("%(product)s: %(left)s of the %(asked)s can still come back, the rest already did in Odoo",
                                            product=product.display_name, left=int(row.qty_back - need), asked=row.qty_back))
-        Wizard, returns = self.env["stock.return.picking"].with_company(self.company_id), {}
+        returns = {}
         for delivery, taken in units.items():
-            wizard = Wizard.create({"picking_id": delivery})
-            for line in wizard.product_return_moves:
+            back = self.env["stock.picking"].with_company(self.company_id).browse(delivery)._create_return()
+            for move in back.move_ids:
                 # to_refund off: the order stays delivered and invoiced as it is, Amazon's settlements book the refund
-                line.write({"quantity": taken.get(line.move_id.id, 0), "to_refund": False})
-            returns[delivery] = wizard._create_return()
-        return {row: self.env["stock.picking"].union(*(returns[d] for d in deliveries_of[row])) for row in self}
+                move.write({"product_uom_qty": taken.get(move.origin_returned_move_id.id, 0), "to_refund": False})
+            back.move_ids.filtered(lambda m: not m.product_uom_qty).unlink()
+            back.action_confirm()
+            returns[delivery] = back
+        return {row: self.env["stock.picking"].union(returns[d] for d in deliveries_of[row]) for row in self}
 
     def _receive(self):
         """The order was never in Odoo, so there is no delivery to return: its goods come in from the customer."""
@@ -186,7 +188,7 @@ class SellerOsReturn(models.Model):
         picking = self.env["stock.picking"].with_company(backend.company_id).create({
             **places, "picking_type_id": receipts.id, "partner_id": customer.id,
             "origin": self.env._("Return of Amazon order %s", self[0].order_ref),
-            "move_ids": [Command.create({**places, "product_id": row.product_id.id, "product_uom": row.product_id.uom_id.id,
+            "move_ids": [Command.create({**places, "product_id": row.product_id.id, "uom_id": row.product_id.uom_id.id,
                                          "product_uom_qty": row.qty_back}) for row in self]})
         picking.action_confirm()
         return picking

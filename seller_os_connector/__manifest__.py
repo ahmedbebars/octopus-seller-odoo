@@ -1,6 +1,6 @@
 {
     "name": "Amazon Orders Connector",
-    "version": "19.0.1.4.0",
+    "version": "20.0.1.4.0",
     "category": "Sales",
     "summary": "Amazon connector for Amazon Egypt, Amazon Saudi Arabia and Amazon UAE: orders, deliveries and Amazon settlements in Odoo, through an Octopus Seller account",
     "description": """
@@ -21,7 +21,6 @@ Amazon credentials stay in Octopus Seller. Privacy policy: https://seller.octopu
     "depends": ["sale_management", "sale_stock", "stock", "account", "mail"],
     "data": [
         "security/seller_os_security.xml",
-        "security/ir.model.access.csv",
         "data/ir_cron_data.xml",
         "views/seller_os_sync_log_views.xml",
         "views/seller_os_fba_stock_views.xml",
@@ -30,6 +29,7 @@ Amazon credentials stay in Octopus Seller. Privacy policy: https://seller.octopu
         "views/seller_os_product_map_views.xml",
         "views/sale_order_views.xml",
         "views/menus.xml",
+        "security/ir.access.csv",
     ],
     "installable": True,
     "application": True,
