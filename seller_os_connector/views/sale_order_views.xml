@@ -7,6 +7,7 @@
         <field name="arch" type="xml">
             <xpath expr="//field[@name='client_order_ref']" position="after">
                 <field name="seller_os_status" invisible="not seller_os_backend_id"/>
+                <field name="seller_os_fba" invisible="not seller_os_fba"/>
                 <field name="seller_os_backend_id" invisible="1"/>
             </xpath>
             <xpath expr="//group[@name='partner_details']//field[@name='partner_id']" position="after">
@@ -29,6 +30,7 @@
                 <field name="seller_os_status" widget="badge" decoration-success="seller_os_status == 'Shipped'"
                        decoration-warning="seller_os_status in ('Unshipped', 'PartiallyShipped')"
                        decoration-danger="seller_os_status == 'Canceled'"/>
+                <field name="seller_os_fba" string="FBA" optional="show"/>
                 <field name="delivery_status" widget="badge" decoration-success="delivery_status == 'full'"
                        decoration-warning="delivery_status == 'partial'"
                        decoration-info="delivery_status in ('pending', 'started')"/>

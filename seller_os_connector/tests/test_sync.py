@@ -574,3 +574,181 @@ class TestSellerOsSync(AccountTestInvoicingCommon):
             Backend._cron_sync_all()
         self.assertTrue(calls)
         self.assertEqual(calls[-1], 0)
+
+    # ------------------------------------------------------------------ stock at Amazon (FBA)
+    def _fba_warehouse(self):
+        warehouse = self.env["stock.warehouse"].sudo().create(
+            {"name": "Amazon FBA", "code": "FBA", "company_id": self.backend.company_id.id})
+        self.backend.fba_warehouse_id = warehouse.sudo(False)
+        return warehouse.sudo(False)
+
+    def _sync_fba(self, *items, read_at="2026-09-25 08:00:00"):
+        """A sync in which Amazon's warehouses hold these units: (sku, sellable, reserved)."""
+        rows = [{"sku": sku, "asin": "B01", "title": sku, "sellable": sellable, "reserved": reserved, "inbound": 0, "damaged": 0}
+                for sku, sellable, reserved in items]
+        fake = self._fake
+
+        def answer(backend, method, path, params=None, payload=None):
+            if path.endswith("/fba-stock"):
+                self.assertEqual(params, {"currency": "EGP"})
+                return {"read_at": read_at, "items": rows}
+            return fake(method, path, params, payload)
+        with patch.object(SellerOsBackend, "_api_request", answer):
+            self.backend.action_sync_now()
+        self.env.invalidate_all()
+        return self.env["seller.os.sync.log"].search([("backend_id", "=", self.backend.id)], order="id desc", limit=1)
+
+    def _fba(self, sku="SKU-1"):
+        return self.env["seller.os.fba.stock"].search([("backend_id", "=", self.backend.id), ("sku", "=", sku)])
+
+    def _on_hand(self, warehouse):
+        return self.product.with_context(warehouse_id=warehouse.id).qty_available
+
+    def _stock_admin(self):
+        self.env.user.write({"group_ids": [(4, self.env.ref("stock.group_stock_manager").id)]})
+
+    def _fba_order(self, oid, status="Shipped", last_update="2026-09-21 10:00:00"):
+        return {**_order(oid, status), "fulfillment_channel": "AFN", "last_update": last_update}
+
+    def test_without_an_fba_warehouse_nothing_changes(self):
+        own = self.env["stock.warehouse"].search([("company_id", "=", self.backend.company_id.id)], limit=1)
+        self.backend.warehouse_id = own
+        self.api["orders"] = [self._fba_order("402-0000201")]
+        log = self._sync_fba(("SKU-1", 5, 0))
+        order = self._orders()
+        self.assertEqual((log.state, order.warehouse_id, order.seller_os_fba), ("success", own, True))
+        self.assertNotIn("done", order.picking_ids.mapped("state"))  # the option is off, as before
+        self.assertEqual((self._fba().at_amazon, self._fba().difference, self._fba().is_different), (5, 0, False))
+        self.assertEqual(self._on_hand(own), 0)
+
+    def test_orders_amazon_ships_leave_from_its_own_warehouse(self):
+        own = self.env["stock.warehouse"].search([("company_id", "=", self.backend.company_id.id)], limit=1)
+        self.backend.warehouse_id = own
+        fba = self._fba_warehouse()
+        self.api["orders"] = [self._fba_order("402-0000202"), {**_order("402-0000203"), "fulfillment_channel": "MFN"}]
+        log = self._sync_fba(("SKU-1", 5, 0))
+        by_ref = {o.client_order_ref: o for o in self._orders()}
+        self.assertEqual(by_ref["402-0000202"].warehouse_id, fba)
+        self.assertEqual(by_ref["402-0000203"].warehouse_id, own)
+        self.assertEqual((by_ref["402-0000202"].seller_os_fba, by_ref["402-0000203"].seller_os_fba), (True, False))
+        # nobody here hands over what Amazon ships; the seller's own parcel still waits for him
+        self.assertEqual(by_ref["402-0000202"].picking_ids.mapped("state"), ["done"])
+        self.assertNotIn("done", by_ref["402-0000203"].picking_ids.mapped("state"))
+        self.assertEqual((log.deliveries_validated, self._on_hand(fba), self._on_hand(own)), (1, -2, 0))
+
+    def test_an_older_order_stays_in_the_warehouse_it_was_confirmed_in(self):
+        own = self.env["stock.warehouse"].search([("company_id", "=", self.backend.company_id.id)], limit=1)
+        self.backend.warehouse_id = own
+        self.api["orders"] = [self._fba_order("402-0000204", "Unshipped")]
+        self._sync()
+        self._fba_warehouse()
+        self.api["orders"] = [self._fba_order("402-0000204")]
+        self._sync_fba()
+        self.assertEqual(self._orders().warehouse_id, own)
+
+    def test_amazons_count_is_shown_and_set_only_when_asked(self):
+        fba = self._fba_warehouse()
+        self._sync_fba(("SKU-1", 8, 3))
+        row = self._fba()
+        self.assertEqual((row.product_id, row.at_amazon, row.odoo_qty, row.difference), (self.product, 11, 0, 11))
+        self.assertEqual(self._on_hand(fba), 0)  # a sync moves no stock
+        self.assertFalse(self.env["seller.os.product.map"].search([("sku", "=", "SKU-1")]))  # and maps nothing by itself
+        self._stock_admin()
+        row.action_set_to_amazon()
+        self.assertEqual((self._on_hand(fba), row.odoo_qty, row.difference, row.is_different), (11, 11, 0, False))
+        moves = self.env["stock.move"].search([("product_id", "=", self.product.id), ("is_inventory", "=", True)])
+        self.assertEqual((len(moves), moves.state, moves.inventory_name), (1, "done", "Amazon's count (FBA)"))
+        row.action_set_to_amazon()  # nothing to do: no second adjustment
+        self.assertEqual(self.env["stock.move"].search_count([("product_id", "=", self.product.id), ("is_inventory", "=", True)]), 1)
+
+    def test_a_sale_at_amazon_is_no_difference(self):
+        """Odoo and Amazon each learn of a shipment at another moment. In between, setting the count would take it off twice."""
+        fba = self._fba_warehouse()
+        self._stock_admin()
+        self._sync_fba(("SKU-1", 10, 0))
+        self._fba().action_set_to_amazon()
+        # shipped after Amazon's warehouses were read: still in that count, already out of Odoo
+        self.api["orders"] = [self._fba_order("402-0000205", last_update="2026-09-25 09:00:00")]
+        self._sync_fba(("SKU-1", 10, 0))
+        self.assertEqual((self._on_hand(fba), self._fba().difference), (8, 0))
+        self._sync_fba(("SKU-1", 8, 0), read_at="2026-09-25 10:00:00")
+        self.assertEqual((self._on_hand(fba), self._fba().difference), (8, 0))
+        # shipped before it, but its delivery isn't done in Odoo yet
+        self.api["orders"].append(self._fba_order("402-0000206", last_update="2026-09-25 11:00:00"))
+        with patch.object(SellerOsBackend, "_validate_shipped_deliveries", lambda *a: None):
+            self._sync_fba(("SKU-1", 6, 0), read_at="2026-09-25 12:00:00")
+        self.assertEqual((self._on_hand(fba), self._fba().difference), (8, 0))
+        self._sync_fba(("SKU-1", 6, 0), read_at="2026-09-25 12:00:00")
+        self.assertEqual((self._on_hand(fba), self._fba().difference), (6, 0))
+        # two units got lost at Amazon: that is one
+        self._sync_fba(("SKU-1", 4, 0), read_at="2026-09-25 13:00:00")
+        self.assertEqual(self._fba().difference, -2)
+        self.assertEqual(self.env["seller.os.fba.stock"].search([("is_different", "=", True)]), self._fba())
+        self.assertNotIn(self._fba(), self.env["seller.os.fba.stock"].search([("is_different", "=", False)]))
+
+    def test_a_sku_that_left_amazon(self):
+        self._fba_warehouse()
+        self._stock_admin()
+        self._sync_fba(("SKU-1", 5, 0), ("NO-PRODUCT", 2, 0))
+        self._fba().action_set_to_amazon()
+        self.assertFalse(self._fba("NO-PRODUCT").product_id)
+        self.assertEqual(self.backend.issue_count, 0)  # only an order that can't come in is an issue
+        self._sync_fba(read_at="2026-09-26 08:00:00")
+        self.assertFalse(self._fba("NO-PRODUCT"))
+        self.assertEqual((self._fba().at_amazon, self._fba().difference), (0, -5))  # Odoo still has them
+        self._fba().action_set_to_amazon()
+        self._sync_fba(read_at="2026-09-27 08:00:00")
+        self.assertFalse(self._fba())
+
+    def test_a_reading_that_fails_or_never_happened_changes_nothing(self):
+        self._fba_warehouse()
+        self._sync_fba(("SKU-1", 5, 0))
+        self._sync_fba(read_at=None)  # the service hasn't read Amazon's warehouses yet
+        self.assertEqual(self._fba().at_amazon, 5)
+        fake = self._fake
+
+        def broken(backend, method, path, params=None, payload=None):
+            if path.endswith("/fba-stock"):
+                raise UserError("Octopus Seller error 500")
+            return fake(method, path, params, payload)
+        self.api["orders"] = [_order("402-0000207")]
+        self.api["transactions"] = [_sale("402-0000207")]
+        with patch.object(SellerOsBackend, "_api_request", broken):
+            self.backend.action_sync_now()
+        log = self.env["seller.os.sync.log"].search([("backend_id", "=", self.backend.id)], order="id desc", limit=1)
+        self.assertEqual((log.state, log.error_count, log.orders_created), ("partial", 1, 1))
+        self.assertAlmostEqual(self._credit_on(self.backend.sales_account_id), 326.0)  # orders and settlements are in
+        self.assertEqual((self._fba().at_amazon, str(self.backend.fba_read_at)), (5, "2026-09-25 08:00:00"))
+
+    def test_two_skus_of_one_product_are_one_pile(self):
+        fba = self._fba_warehouse()
+        self._stock_admin()
+        self._sync_fba(("SKU-1", 5, 0), ("SKU-1B", 3, 0))
+        other = self._fba("SKU-1B")
+        other.product_id = self.product  # chosen here, so an order of this SKU finds it too
+        self.assertEqual(self.env["seller.os.product.map"].search([("sku", "=", "SKU-1B")]).product_id, self.product)
+        rows = self._fba() | other
+        self.assertEqual(rows.mapped("difference"), [8, 8])
+        rows.action_set_to_amazon()
+        self.assertEqual(self._on_hand(fba), 8)
+        self._sync_fba(("SKU-1", 5, 0), ("SKU-1B", 3, 0))
+        self.assertEqual((other.product_id, other.difference), (self.product, 0))
+
+    def test_the_count_isnt_set_for_lots_or_by_anyone(self):
+        fba = self._fba_warehouse()
+        self.product.tracking = "lot"
+        self._sync_fba(("SKU-1", 5, 0))
+        manager = new_test_user(self.env, "fba_manager", groups="seller_os_connector.group_seller_os_manager",
+                                company_id=self.backend.company_id.id, company_ids=[(6, 0, self.backend.company_id.ids)])
+        self.assertEqual(self._fba().with_user(manager).difference, 5)  # may look
+        with self.assertRaises(AccessError):
+            self._fba().with_user(manager).action_set_to_amazon()
+        self._stock_admin()
+        answer = self._fba().action_set_to_amazon()
+        self.assertIn("tracked by lots", answer["params"]["message"])
+        self.assertEqual(self._on_hand(fba), 0)
+
+    def test_the_fba_warehouse_is_another_one(self):
+        fba = self._fba_warehouse()
+        with self.assertRaises(ValidationError):
+            self.backend.warehouse_id = fba

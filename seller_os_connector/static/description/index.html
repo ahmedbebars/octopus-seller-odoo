@@ -29,6 +29,12 @@
 </section>
 
 <section class="container py-4">
+  <h2 class="font-weight-bold" style="color:#0f1f3d;">Goods at Amazon (FBA) in a warehouse of their own</h2>
+  <p style="color:#475569;">Choose an Odoo warehouse for the goods Amazon keeps. The orders Amazon ships itself leave from it, and your own stock stays right. A list shows for each SKU what Amazon holds, what Odoo has and the difference. Each order Amazon ships comes off Odoo's stock there. Any other change is made only when you select products and press "Set to Amazon's count".</p>
+  <img class="img img-fluid border" src="fba.png" alt="FBA Stock list: what Amazon holds for each SKU, what Odoo has and the difference"/>
+</section>
+
+<section class="container py-4">
   <h2 class="font-weight-bold" style="color:#0f1f3d;">One balanced entry for each day of settlements</h2>
   <p style="color:#475569;">Sales, Amazon fees and refunds go to the accounts you pick from your own chart. What Amazon still owes you stays on a clearing account, ready to reconcile with the payout on your bank statement. The entry is made the next morning, when the day is complete.</p>
   <img class="img img-fluid border" src="entry.png" alt="A posted journal entry with Amazon sales, fees, refunds and the clearing account"/>
@@ -56,8 +62,8 @@
 <section class="container py-4">
   <h2 class="font-weight-bold" style="color:#0f1f3d;">What data moves, and where</h2>
   <ul style="padding-left:20px;">
-    <li class="mb-2"><b>From Octopus Seller to Odoo:</b> Amazon order numbers, dates, status, products, quantities, amounts and settlement lines.</li>
-    <li class="mb-2"><b>From Odoo to Octopus Seller:</b> the key you entered and the dates to read from. No customers, products, entries or other records of your database.</li>
+    <li class="mb-2"><b>From Octopus Seller to Odoo:</b> Amazon order numbers, dates, status, products, quantities, amounts, settlement lines and the units Amazon holds of each SKU.</li>
+    <li class="mb-2"><b>From Odoo to Octopus Seller:</b> the key you entered, the dates to read from and the currency of your company. No customers, products, entries or other records of your database.</li>
     <li class="mb-2"><b>Your choice:</b> the module contacts the service only after you create a backend and enter a key. Archive the backend or revoke the key to stop it.</li>
     <li class="mb-2"><b>Buyers:</b> no names, addresses or phone numbers. All orders go to one customer you choose.</li>
     <li class="mb-2"><b>Amazon:</b> your Amazon credentials never enter Odoo, and the module changes nothing on Amazon.</li>
@@ -69,7 +75,8 @@
   <ul style="padding-left:20px;">
     <li class="mb-2">Settlements can be turned off if you only want orders and stock.</li>
     <li class="mb-2">Amounts are booked in your company's currency, so use a company in the currency of your Amazon store.</li>
-    <li class="mb-2">Every order leaves from the one warehouse you choose. Orders that Amazon ships from its own warehouses (FBA) come in the same way, so a separate stock at Amazon is not tracked.</li>
+    <li class="mb-2">Goods you send to Amazon (FBA): record them in Odoo as a transfer from your warehouse to the FBA warehouse. The module doesn't make that transfer, and without it the goods count in both.</li>
+    <li class="mb-2">The FBA warehouse is optional. Without one, every order leaves from your own warehouse. Products tracked by lots or serial numbers are listed, but you set their stock yourself.</li>
     <li class="mb-2">Try it first on a copy of your database.</li>
   </ul>
   <p class="mt-4">Questions or a problem? Write to <a href="mailto:support@octopus-networks.com">support@octopus-networks.com</a>, in English or Arabic.</p>

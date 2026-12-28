@@ -71,6 +71,11 @@ class SellerOsBackend(models.Model):
                                  help="Amazon does not share buyer details; all orders use this customer.")
     team_id = fields.Many2one("crm.team", check_company=True)
     warehouse_id = fields.Many2one("stock.warehouse", check_company=True)
+    fba_warehouse_id = fields.Many2one(
+        "stock.warehouse", string="Amazon (FBA) warehouse", check_company=True, domain="[('id', '!=', warehouse_id)]",
+        help="A warehouse of its own for the goods Amazon keeps. New orders that Amazon ships itself leave from it, not from "
+             "your warehouse, and their deliveries are validated when Amazon reports them shipped. Goods you send to Amazon: "
+             "record them as a transfer to this warehouse. Empty: every order leaves from your warehouse.")
     shipping_product_id = fields.Many2one("product.product", check_company=True, domain="[('type', '=', 'service')]",
                                           help="A service product for what the buyer paid beyond the items: shipping, or a "
                                                "discount when it is less. It keeps the order's total equal to Amazon's.")
@@ -109,6 +114,9 @@ class SellerOsBackend(models.Model):
     # state
     last_order_sync = fields.Datetime(copy=False, readonly=True)
     last_finance_sync = fields.Datetime(copy=False, readonly=True)
+    fba_read_at = fields.Datetime(string="FBA stock read at", copy=False, readonly=True,
+                                  help="When Octopus Seller last read Amazon's own warehouses.")
+    fba_count = fields.Integer(compute="_compute_counts")
     orders_waiting_from = fields.Datetime(copy=False, readonly=True,
                                           help="Oldest order left out because one of its SKUs has no product. Once a SKU is "
                                                "mapped, the next sync reads again from here.")
@@ -124,6 +132,13 @@ class SellerOsBackend(models.Model):
     issue_count = fields.Integer(compute="_compute_counts")
 
     _name_company_uniq = models.Constraint("UNIQUE(name, company_id)", "Backend name must be unique per company.")
+    _fba_warehouse_uniq = models.Constraint("UNIQUE(fba_warehouse_id)", "This warehouse already holds the FBA stock of another backend.")
+
+    @api.constrains("warehouse_id", "fba_warehouse_id")
+    def _check_fba_warehouse(self) -> None:
+        for rec in self:
+            if rec.fba_warehouse_id and rec.fba_warehouse_id == rec.warehouse_id:
+                raise ValidationError(self.env._("Amazon's warehouse has to be another one than yours."))
 
     @api.constrains("base_url")
     def _check_base_url(self) -> None:
@@ -175,7 +190,9 @@ class SellerOsBackend(models.Model):
         logs = dict(self.env["seller.os.sync.log"]._read_group([("backend_id", "in", self.ids)], ["backend_id"], ["__count"]))
         issues = dict(self.env["seller.os.product.map"]._read_group(
             [("backend_id", "in", self.ids), ("state", "=", "unmatched")], ["backend_id"], ["__count"]))
+        fba = dict(self.env["seller.os.fba.stock"]._read_group([("backend_id", "in", self.ids)], ["backend_id"], ["__count"]))
         for rec in self:
+            rec.fba_count = fba.get(rec, 0)
             rec.log_count = logs.get(rec, 0)
             rec.issue_count = issues.get(rec, 0)
 
@@ -240,6 +257,11 @@ class SellerOsBackend(models.Model):
                 "res_model": "seller.os.product.map", "view_mode": "list",
                 "domain": [("backend_id", "=", self.id), ("state", "=", "unmatched")]}
 
+    def action_view_fba_stock(self) -> dict:
+        self.ensure_one()
+        return {**self.env["ir.actions.act_window"]._for_xml_id("seller_os_connector.seller_os_fba_stock_action"),
+                "domain": [("backend_id", "=", self.id)]}
+
     # ------------------------------------------------------------------ orchestration
     def _lock_or_skip(self) -> bool:
         """Cron and 'Sync now' must not import the same data twice."""
@@ -276,12 +298,13 @@ class SellerOsBackend(models.Model):
         try:
             backend._checkpoint()
             backend._sync_orders(log, deadline)
-            if backend.auto_validate_delivery:
+            if backend.auto_validate_delivery or backend.fba_warehouse_id:
                 backend._validate_shipped_deliveries(log, deadline)
             if backend.auto_invoice:
                 backend._invoice_shipped_orders(log, deadline)
             if backend.book_finance:
                 backend._sync_finance(log, deadline)
+            backend._sync_fba_stock(log)
             log.state = "partial" if log.error_count else "success"
         except SyncPaused:
             finished = False
@@ -467,8 +490,10 @@ class SellerOsBackend(models.Model):
             "seller_os_status": status,
             "pricelist_id": False,  # the prices are Amazon's, in the company's currency
         }
-        if self.warehouse_id:
-            vals["warehouse_id"] = self.warehouse_id.id
+        by_amazon = vals["seller_os_fba"] = data.get("fulfillment_channel") == "AFN"
+        warehouse = (by_amazon and self.fba_warehouse_id) or self.warehouse_id
+        if warehouse:
+            vals["warehouse_id"] = warehouse.id
         if not order:
             order = self.env["sale.order"].create({**vals, "order_line": self._prepare_order_lines(data, log)})
             log.orders_created += 1
@@ -477,6 +502,10 @@ class SellerOsBackend(models.Model):
             log.orders_updated += 1
         elif order.seller_os_status != status:
             order.seller_os_status = status
+        if order.seller_os_fba != by_amazon:  # one from before Odoo asked; it stays in the warehouse it was confirmed in
+            order.seller_os_fba = by_amazon
+        if status == "Shipped" and not order.seller_os_shipped_at:
+            order.seller_os_shipped_at = data.get("last_update") or data["purchase_date"]
 
         if status == "Canceled" and order.state != "cancel":
             if order.locked:
@@ -490,11 +519,12 @@ class SellerOsBackend(models.Model):
 
     def _validate_shipped_deliveries(self, log, deadline: float) -> None:
         """Close open outgoing pickings of orders Amazon reports as Shipped. Runs every sync, so it also
-        catches orders imported before the option was enabled."""
+        catches orders imported before the option was enabled. Without the option only those that left Amazon's own
+        warehouse: nobody here hands them over."""
         orders = self.env["sale.order"].search([
             ("seller_os_backend_id", "=", self.id), ("seller_os_status", "=", "Shipped"), ("state", "=", "sale"),
             ("picking_ids.state", "not in", ("done", "cancel")),
-        ])
+        ] + ([] if self.auto_validate_delivery else [("warehouse_id", "=", self.fba_warehouse_id.id)]))
         validated = 0
         for n, order in enumerate(orders, 1):
             pickings = order.picking_ids.filtered(
@@ -555,6 +585,35 @@ class SellerOsBackend(models.Model):
                 if time.monotonic() > deadline:
                     break
         self._checkpoint()
+
+    # ------------------------------------------------------------------ stock at Amazon
+    def _sync_fba_stock(self, log) -> None:
+        """What Amazon holds in its own warehouses, to look at: no stock moves here. A failure is a line in the log, the
+        orders and settlements before it stay."""
+        try:
+            with self.env.cr.savepoint():
+                data = self._api_request("GET", "/api/v1/fba-stock", params={"currency": self.company_id.currency_id.name})
+                if data.get("read_at"):  # without it nothing is known yet, which isn't the same as nothing there
+                    self.env["seller.os.fba.stock"]._take(self, data["items"])
+                    self.fba_read_at = data["read_at"]
+        except Exception as e:  # noqa: BLE001
+            log._add_error(f"FBA stock: {e}")
+
+    def _fba_half_done(self, products) -> dict:
+        """Units per product that only one side has let go of. Amazon was read a while ago: an order that shipped after that is
+        still in its count, and may have left Odoo. One that shipped before is out of its count, and may not have left Odoo."""
+        moves = self.env["stock.move"].search([
+            ("product_id", "in", products.ids), ("location_dest_id.usage", "=", "customer"),
+            ("location_id", "child_of", self.fba_warehouse_id.view_location_id.id),
+            ("sale_line_id.order_id.seller_os_backend_id", "=", self.id),
+            ("sale_line_id.order_id.seller_os_shipped_at", "!=", False),
+            "|", "&", ("state", "=", "done"), ("sale_line_id.order_id.seller_os_shipped_at", ">", self.fba_read_at),
+            "&", ("state", "not in", ("done", "cancel")), ("sale_line_id.order_id.seller_os_shipped_at", "<=", self.fba_read_at),
+        ]) if self.fba_read_at else self.env["stock.move"]
+        units = defaultdict(float)
+        for move in moves:
+            units[move.product_id.id] += -move.product_qty if move.state == "done" else move.product_qty
+        return units
 
     # ------------------------------------------------------------------ finance
     def _sync_finance(self, log, deadline: float) -> None:

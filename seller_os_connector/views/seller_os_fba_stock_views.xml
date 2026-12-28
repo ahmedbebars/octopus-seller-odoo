@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="seller_os_fba_stock_view_list" model="ir.ui.view">
+        <field name="name">seller.os.fba.stock.list</field>
+        <field name="model">seller.os.fba.stock</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" create="0" delete="0" decoration-warning="is_different" decoration-muted="not product_id">
+                <header>
+                    <button name="action_set_to_amazon" type="object" string="Set to Amazon's count" groups="stock.group_stock_manager"
+                            confirm="Odoo's stock in the FBA warehouse becomes Amazon's count for the selected products, as an inventory adjustment. Goods you sent to Amazon from your own warehouse: record them as a transfer first, or they are counted in both."/>
+                </header>
+                <field name="fba_warehouse_id" column_invisible="1"/>
+                <field name="is_different" column_invisible="1"/>
+                <field name="backend_id" optional="hide"/>
+                <field name="sku"/>
+                <field name="asin" optional="hide"/>
+                <field name="title" optional="show"/>
+                <field name="product_id"/>
+                <field name="sellable" sum="Total"/>
+                <field name="reserved" sum="Total"/>
+                <field name="at_amazon" sum="Total" decoration-bf="1"/>
+                <field name="odoo_qty" invisible="not fba_warehouse_id or not product_id"/>
+                <field name="difference" invisible="not fba_warehouse_id or not product_id" decoration-warning="is_different"/>
+                <field name="inbound" string="Inbound" optional="show"/>
+                <field name="damaged" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="seller_os_fba_stock_view_search" model="ir.ui.view">
+        <field name="name">seller.os.fba.stock.search</field>
+        <field name="model">seller.os.fba.stock</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="sku"/>
+                <field name="title"/>
+                <field name="product_id"/>
+                <filter name="different" string="Differences" domain="[('is_different', '=', True)]"/>
+                <filter name="no_product" string="Without a product" domain="[('product_id', '=', False)]"/>
+                <separator/>
+                <filter name="inbound" string="On the way to Amazon" domain="[('inbound', '>', 0)]"/>
+                <filter name="damaged" string="Unsellable" domain="[('damaged', '>', 0)]"/>
+                <filter name="group_backend" string="Backend" context="{'group_by': 'backend_id'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="seller_os_fba_stock_action" model="ir.actions.act_window">
+        <field name="name">FBA Stock</field>
+        <field name="res_model">seller.os.fba.stock</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No FBA stock to show</p>
+            <p>The goods Amazon keeps for you (FBA) are listed here after the next sync, next to what Odoo has in the FBA
+                warehouse you choose on the backend. Odoo only reads them: nothing changes at Amazon.</p>
+        </field>
+    </record>
+</odoo>

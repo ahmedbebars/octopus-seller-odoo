@@ -4,6 +4,7 @@
               groups="group_seller_os_manager"/>
     <menuitem id="menu_seller_os_orders" name="Amazon Orders" parent="menu_seller_os_root" action="sale_order_action_amazon" sequence="10"/>
     <menuitem id="menu_seller_os_transactions" name="Settlements" parent="menu_seller_os_root" action="seller_os_transaction_action" sequence="20"/>
+    <menuitem id="menu_seller_os_fba_stock" name="FBA Stock" parent="menu_seller_os_root" action="seller_os_fba_stock_action" sequence="25"/>
     <menuitem id="menu_seller_os_mapping" name="SKU Mapping" parent="menu_seller_os_root" action="seller_os_product_map_action" sequence="30"/>
     <menuitem id="menu_seller_os_config" name="Configuration" parent="menu_seller_os_root" sequence="90"/>
     <menuitem id="menu_seller_os_backends" name="Backends" parent="menu_seller_os_config" action="seller_os_backend_action" sequence="10"/>

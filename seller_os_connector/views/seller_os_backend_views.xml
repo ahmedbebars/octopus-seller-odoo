@@ -11,6 +11,10 @@
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
+                        <button name="action_view_fba_stock" type="object" class="oe_stat_button" icon="fa-cubes"
+                                invisible="fba_count == 0">
+                            <field name="fba_count" widget="statinfo" string="FBA Stock"/>
+                        </button>
                         <button name="action_view_logs" type="object" class="oe_stat_button" icon="fa-list">
                             <field name="log_count" widget="statinfo" string="Sync Logs"/>
                         </button>
@@ -25,8 +29,12 @@
                     </div>
                     <div class="alert alert-info" role="status" invisible="last_order_sync">
                         Needs an Octopus Seller account. Once you save a key, Odoo reads your Amazon orders and settlements
-                        from the address below every 15 minutes. It sends the key and the dates to read from, and nothing
-                        else from this database.
+                        from the address below every 15 minutes. It sends the key, the dates to read from and the company's
+                        currency, and nothing else from this database.
+                    </div>
+                    <div class="alert alert-info" role="status" invisible="fba_count == 0 or fba_warehouse_id">
+                        Amazon keeps some of your goods in its own warehouses. Choose an Amazon (FBA) warehouse below, one that
+                        holds nothing else, and the orders Amazon ships itself stop leaving from your own stock.
                     </div>
                     <div class="alert alert-info" role="status" invisible="not orders_cursor and not finance_cursor">
                         There is a lot to bring in. The rest continues by itself in the background.
@@ -43,12 +51,14 @@
                         <group string="Status">
                             <field name="last_order_sync"/>
                             <field name="last_finance_sync"/>
+                            <field name="fba_read_at" invisible="not fba_read_at"/>
                             <field name="import_orders_since"/>
                         </group>
                         <group string="Sales">
                             <field name="partner_id" required="1"/>
                             <field name="team_id"/>
                             <field name="warehouse_id"/>
+                            <field name="fba_warehouse_id" placeholder="None: every order leaves from your warehouse"/>
                             <field name="shipping_product_id" required="1"/>
                             <field name="tax_ids" widget="many2many_tags"/>
                             <field name="auto_confirm_shipped"/>
