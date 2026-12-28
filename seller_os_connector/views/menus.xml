@@ -3,6 +3,7 @@
     <menuitem id="menu_seller_os_root" name="Octopus Seller" sequence="45" web_icon="seller_os_connector,static/description/icon.png"
               groups="group_seller_os_manager"/>
     <menuitem id="menu_seller_os_orders" name="Amazon Orders" parent="menu_seller_os_root" action="sale_order_action_amazon" sequence="10"/>
+    <menuitem id="menu_seller_os_returns" name="Returns" parent="menu_seller_os_root" action="seller_os_return_action" sequence="15"/>
     <menuitem id="menu_seller_os_transactions" name="Settlements" parent="menu_seller_os_root" action="seller_os_transaction_action" sequence="20"/>
     <menuitem id="menu_seller_os_fba_stock" name="FBA Stock" parent="menu_seller_os_root" action="seller_os_fba_stock_action" sequence="25"/>
     <menuitem id="menu_seller_os_mapping" name="SKU Mapping" parent="menu_seller_os_root" action="seller_os_product_map_action" sequence="30"/>

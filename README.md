@@ -15,6 +15,7 @@ plan. The module itself is free and open source.
 
 - **Orders:** each Amazon order becomes a confirmed sales order with its Amazon number, status, lines, prices and shipping. If it is canceled on Amazon, it is canceled in Odoo.
 - **Stock:** when Amazon reports an order as shipped, its delivery can be validated for you, from the warehouse you chose. A customer invoice is optional.
+- **Returns:** what buyers send back and the parcels they refuse are in one list, with Amazon's reason. When the goods reach you, one click makes the return of that order's delivery in Odoo, at the cost they left with. Nothing goes back in stock by itself, and the refund comes from Amazon's settlements. Orders Amazon ships itself aren't in the list: their returns go back to Amazon's warehouses.
 - **Goods at Amazon (FBA):** choose an Odoo warehouse for the goods Amazon keeps. Orders Amazon ships itself leave from it, and a list shows per SKU what Amazon holds, what Odoo has and the difference. Odoo's stock there is set to Amazon's count only when you select products and press the button.
 - **Accounting:** one balanced journal entry for each day of settlements, made the next morning, with sales, Amazon fees and refunds on your own accounts, against a clearing account you reconcile with the bank.
 - **Large stores:** a long import saves as it goes and continues by itself in the background.
@@ -32,7 +33,7 @@ The guide with every field is in the help center of your Octopus Seller account.
 
 ## What data moves
 
-- **From Octopus Seller to Odoo:** Amazon order numbers, dates, status, products, quantities, amounts and settlement lines. The units Amazon holds of each SKU in its warehouses (FBA). No buyer names, addresses or phone numbers.
+- **From Octopus Seller to Odoo:** Amazon order numbers, dates, status, products, quantities, amounts and settlement lines. Returns with their reason and tracking number. The units Amazon holds of each SKU in its warehouses (FBA). No buyer names, addresses or phone numbers.
 - **From Odoo to Octopus Seller:** the key you entered, the dates to read from and the currency of your company. Nothing else from your database.
 - The module contacts the service only after you create a backend and enter a key. Your Amazon credentials never enter Odoo, and the module changes nothing on Amazon.
 

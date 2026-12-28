@@ -1,5 +1,3 @@
-from collections import defaultdict
-
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
@@ -69,15 +67,8 @@ class SellerOsFbaStock(models.Model):
 
     def write(self, vals):
         res = super().write(vals)
-        if vals.get("product_id"):  # a product chosen here is the SKU's, for its orders too
-            Map = self.env["seller.os.product.map"]
-            for rec in self:
-                mapping = Map.search([("backend_id", "=", rec.backend_id.id), ("sku", "=", rec.sku)], limit=1)
-                if not mapping:
-                    Map.create({"backend_id": rec.backend_id.id, "sku": rec.sku, "asin": rec.asin, "title": rec.title,
-                                "product_id": rec.product_id.id})
-                elif mapping.product_id != rec.product_id:
-                    mapping.product_id = rec.product_id
+        if vals.get("product_id"):
+            self.env["seller.os.product.map"]._take_choice(self)
         return res
 
     @api.model
@@ -87,13 +78,7 @@ class SellerOsFbaStock(models.Model):
         self.invalidate_model(["odoo_qty", "difference", "is_different"])  # deliveries of this run changed them
         items = {item["sku"]: item for item in items}
         rows = {row.sku: row for row in self.search([("backend_id", "=", backend.id)])}
-        product_of = {m.sku: m.product_id for m in self.env["seller.os.product.map"].search(
-            [("backend_id", "=", backend.id), ("sku", "in", list(items)), ("product_id", "!=", False)])}
-        by_code = defaultdict(lambda: self.env["product.product"])
-        for product in self.env["product.product"].search([("default_code", "in", list(items.keys() - product_of.keys())),
-                                                           ("company_id", "in", [backend.company_id.id, False])]):
-            by_code[product.default_code] |= product
-        product_of.update({code: product for code, product in by_code.items() if len(product) == 1})
+        product_of = backend._products_by_sku(set(items))
         new = []
         for sku, item in items.items():
             product = product_of.get(sku)

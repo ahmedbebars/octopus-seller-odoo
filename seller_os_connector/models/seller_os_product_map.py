@@ -26,6 +26,17 @@ class SellerOsProductMap(models.Model):
         newly.backend_id._read_waiting_orders_again()
         return res
 
+    @api.model
+    def _take_choice(self, rows) -> None:
+        """A product that a user chose on rows of another list is the product of their SKU, for its orders too."""
+        for row in rows.filtered("sku"):
+            mapping = self.search([("backend_id", "=", row.backend_id.id), ("sku", "=", row.sku)], limit=1)
+            if not mapping:
+                self.create({"backend_id": row.backend_id.id, "sku": row.sku, "asin": row.asin, "title": row.title,
+                             "product_id": row.product_id.id})
+            elif mapping.product_id != row.product_id:
+                mapping.product_id = row.product_id
+
     @api.depends("product_id")
     def _compute_state(self) -> None:
         for rec in self:

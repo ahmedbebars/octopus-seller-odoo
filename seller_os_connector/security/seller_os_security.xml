@@ -29,6 +29,12 @@
         <field name="global" eval="True"/>
         <field name="domain_force">[('company_id', 'in', company_ids)]</field>
     </record>
+    <record id="seller_os_return_rule_company" model="ir.rule">
+        <field name="name">Octopus Seller returns: multi-company</field>
+        <field name="model_id" ref="model_seller_os_return"/>
+        <field name="global" eval="True"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
     <record id="seller_os_sync_log_rule_company" model="ir.rule">
         <field name="name">Octopus Seller sync log: multi-company</field>
         <field name="model_id" ref="model_seller_os_sync_log"/>

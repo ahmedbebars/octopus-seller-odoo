@@ -11,6 +11,10 @@
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
+                        <button name="action_view_returns" type="object" class="oe_stat_button" icon="fa-undo"
+                                invisible="returns_count == 0">
+                            <field name="returns_count" widget="statinfo" string="Returns to check"/>
+                        </button>
                         <button name="action_view_fba_stock" type="object" class="oe_stat_button" icon="fa-cubes"
                                 invisible="fba_count == 0">
                             <field name="fba_count" widget="statinfo" string="FBA Stock"/>

@@ -2,7 +2,7 @@ import ipaddress
 import logging
 import time
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import urlparse
 
 import psycopg2
@@ -23,6 +23,7 @@ ACCOUNTING_FIELDS = ("journal_id", "invoice_journal_id", "clearing_account_id", 
 RUN_SECONDS = 45
 CHUNK = 25  # records between two saves
 DAY_CLOSED = timedelta(hours=6)  # a day is booked this long after it ended: by then all its settlements are here
+RETURNS_AGAIN = timedelta(days=60)  # how far back a return is read again: its parcel is on the way for weeks
 MARKET_TZ = {"EGP": "Africa/Cairo", "SAR": "Asia/Riyadh", "AED": "Asia/Dubai"}  # the day an order counts in
 
 
@@ -117,6 +118,8 @@ class SellerOsBackend(models.Model):
     fba_read_at = fields.Datetime(string="FBA stock read at", copy=False, readonly=True,
                                   help="When Octopus Seller last read Amazon's own warehouses.")
     fba_count = fields.Integer(compute="_compute_counts")
+    returns_read_at = fields.Datetime(copy=False, readonly=True)
+    returns_count = fields.Integer(compute="_compute_counts")
     orders_waiting_from = fields.Datetime(copy=False, readonly=True,
                                           help="Oldest order left out because one of its SKUs has no product. Once a SKU is "
                                                "mapped, the next sync reads again from here.")
@@ -175,7 +178,7 @@ class SellerOsBackend(models.Model):
         if "base_url" in vals or "api_key" in vals:  # another account: its pages are others
             super().write({"orders_cursor": False, "finance_cursor": False})
         if moved:  # read from the new day; what is already here isn't imported twice
-            super(SellerOsBackend, moved).write({"last_order_sync": False, "last_finance_sync": False,
+            super(SellerOsBackend, moved).write({"last_order_sync": False, "last_finance_sync": False, "returns_read_at": False,
                                                  "orders_cursor": False, "finance_cursor": False})
         return res
 
@@ -191,8 +194,11 @@ class SellerOsBackend(models.Model):
         issues = dict(self.env["seller.os.product.map"]._read_group(
             [("backend_id", "in", self.ids), ("state", "=", "unmatched")], ["backend_id"], ["__count"]))
         fba = dict(self.env["seller.os.fba.stock"]._read_group([("backend_id", "in", self.ids)], ["backend_id"], ["__count"]))
+        returns = dict(self.env["seller.os.return"]._read_group(
+            [("backend_id", "in", self.ids), ("state", "=", "open")], ["backend_id"], ["__count"]))
         for rec in self:
             rec.fba_count = fba.get(rec, 0)
+            rec.returns_count = returns.get(rec, 0)
             rec.log_count = logs.get(rec, 0)
             rec.issue_count = issues.get(rec, 0)
 
@@ -262,6 +268,11 @@ class SellerOsBackend(models.Model):
         return {**self.env["ir.actions.act_window"]._for_xml_id("seller_os_connector.seller_os_fba_stock_action"),
                 "domain": [("backend_id", "=", self.id)]}
 
+    def action_view_returns(self) -> dict:
+        self.ensure_one()
+        return {**self.env["ir.actions.act_window"]._for_xml_id("seller_os_connector.seller_os_return_action"),
+                "domain": [("backend_id", "=", self.id)]}
+
     # ------------------------------------------------------------------ orchestration
     def _lock_or_skip(self) -> bool:
         """Cron and 'Sync now' must not import the same data twice."""
@@ -304,7 +315,7 @@ class SellerOsBackend(models.Model):
                 backend._invoice_shipped_orders(log, deadline)
             if backend.book_finance:
                 backend._sync_finance(log, deadline)
-            backend._sync_fba_stock(log)
+            backend._sync_lists(log)
             log.state = "partial" if log.error_count else "success"
         except SyncPaused:
             finished = False
@@ -377,6 +388,16 @@ class SellerOsBackend(models.Model):
         else:
             Map.create({**vals, "backend_id": self.id, "sku": sku, "product_id": product.id or False})
         return product
+
+    def _products_by_sku(self, skus: set) -> dict:
+        """The product of each SKU: the one it is mapped to, else the only one with the SKU as its internal reference."""
+        product_of = {m.sku: m.product_id for m in self.env["seller.os.product.map"].search(
+            [("backend_id", "=", self.id), ("sku", "in", list(skus)), ("product_id", "!=", False)])}
+        by_code = defaultdict(lambda: self.env["product.product"])
+        for product in self.env["product.product"].search([("default_code", "in", list(skus - product_of.keys())),
+                                                           ("company_id", "in", [self.company_id.id, False])]):
+            by_code[product.default_code] |= product
+        return product_of | {code: product for code, product in by_code.items() if len(product) == 1}
 
     def _retry_unmatched(self) -> None:
         """A product given the SKU as its internal reference since the last sync settles the mapping issue by itself."""
@@ -532,10 +553,7 @@ class SellerOsBackend(models.Model):
             try:
                 with self.env.cr.savepoint():
                     for picking in pickings:
-                        for move in picking.move_ids.filtered(lambda m: m.state not in ("done", "cancel")):
-                            move.quantity = move.product_uom_qty
-                            move.picked = True
-                        picking.with_context(skip_backorder=True, skip_sms=True, skip_expired=True).button_validate()
+                        self._validate_whole(picking)
                     log.deliveries_validated += len(pickings)
                 validated += len(pickings)
             except Exception as e:  # noqa: BLE001 - keep going with the other orders
@@ -545,6 +563,14 @@ class SellerOsBackend(models.Model):
                 if time.monotonic() > deadline:
                     break
         self._checkpoint()
+
+    @api.model
+    def _validate_whole(self, picking) -> None:
+        """All that the transfer asks for is done, by the user it comes with."""
+        for move in picking.move_ids.filtered(lambda m: m.state not in ("done", "cancel")):
+            move.quantity = move.product_uom_qty
+            move.picked = True
+        picking.with_context(skip_backorder=True, skip_sms=True, skip_expired=True).button_validate()
 
     def _invoice_whole(self, order):
         """The posted invoice of a shipped order; none while a part of it can't be invoiced yet, as its settlement pays all of it."""
@@ -586,18 +612,32 @@ class SellerOsBackend(models.Model):
                     break
         self._checkpoint()
 
-    # ------------------------------------------------------------------ stock at Amazon
-    def _sync_fba_stock(self, log) -> None:
-        """What Amazon holds in its own warehouses, to look at: no stock moves here. A failure is a line in the log, the
-        orders and settlements before it stay."""
-        try:
-            with self.env.cr.savepoint():
-                data = self._api_request("GET", "/api/v1/fba-stock", params={"currency": self.company_id.currency_id.name})
-                if data.get("read_at"):  # without it nothing is known yet, which isn't the same as nothing there
-                    self.env["seller.os.fba.stock"]._take(self, data["items"])
-                    self.fba_read_at = data["read_at"]
-        except Exception as e:  # noqa: BLE001
-            log._add_error(f"FBA stock: {e}")
+    # ------------------------------------------------------------------ lists: FBA stock and returns
+    def _sync_lists(self, log) -> None:
+        """What a user looks at and acts on: no stock moves here. A list that fails is a line in the log, the orders and
+        settlements before it stay."""
+        for name, read in (("FBA stock", self._sync_fba_stock), ("Returns", self._sync_returns)):
+            try:
+                with self.env.cr.savepoint():
+                    read()
+            except Exception as e:  # noqa: BLE001
+                log._add_error(f"{name}: {e}")
+
+    def _sync_fba_stock(self) -> None:
+        """What Amazon holds in its own warehouses."""
+        data = self._api_request("GET", "/api/v1/fba-stock", params={"currency": self.company_id.currency_id.name})
+        if data.get("read_at"):  # without it nothing is known yet, which isn't the same as nothing there
+            self.env["seller.os.fba.stock"]._take(self, data["items"])
+            self.fba_read_at = data["read_at"]
+
+    def _sync_returns(self) -> None:
+        """What buyers send back or refused, from the first day to read; after that the last weeks again, for their parcels."""
+        now, since = fields.Datetime.now(), self.import_orders_since
+        if self.returns_read_at:
+            since = max(since or date.min, (self.returns_read_at - RETURNS_AGAIN).date())
+        params = {"currency": self.company_id.currency_id.name, **({"since": str(since)} if since else {})}
+        self.env["seller.os.return"]._take(self, self._api_request("GET", "/api/v1/returns", params=params)["items"], since)
+        self.returns_read_at = now
 
     def _fba_half_done(self, products) -> dict:
         """Units per product that only one side has let go of. Amazon was read a while ago: an order that shipped after that is
