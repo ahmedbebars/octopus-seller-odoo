@@ -1,8 +1,8 @@
 {
     "name": "Amazon Orders Connector",
-    "version": "19.0.1.2.0",
+    "version": "19.0.1.2.1",
     "category": "Sales",
-    "summary": "Amazon Egypt, Saudi and UAE orders, deliveries and settlements in Odoo, through an Octopus Seller account",
+    "summary": "Amazon connector for Amazon Egypt, Amazon Saudi Arabia and Amazon UAE: orders, deliveries and Amazon settlements in Odoo, through an Octopus Seller account",
     "description": """
 Brings Amazon orders and settled transactions from an Octopus Seller account into Odoo.
 
