@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="ir_cron_seller_os_sync" model="ir.cron">
+        <field name="name">Octopus Seller: sync backends</field>
+        <field name="model_id" ref="model_seller_os_backend"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_sync_all()</field>
+        <field name="interval_number">15</field>
+        <field name="interval_type">minutes</field>
+        <field name="active" eval="True"/>
+        <field name="priority">10</field>
+    </record>
+</odoo>

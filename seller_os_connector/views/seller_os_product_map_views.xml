@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="seller_os_product_map_view_list" model="ir.ui.view">
+        <field name="name">seller.os.product.map.list</field>
+        <field name="model">seller.os.product.map</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" create="0" decoration-warning="state == 'unmatched'">
+                <field name="backend_id" readonly="1"/>
+                <field name="sku" readonly="1"/>
+                <field name="asin" readonly="1" optional="hide"/>
+                <field name="title" readonly="1"/>
+                <field name="last_price" readonly="1" optional="show"/>
+                <field name="product_id"/>
+                <field name="state"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="seller_os_product_map_view_search" model="ir.ui.view">
+        <field name="name">seller.os.product.map.search</field>
+        <field name="model">seller.os.product.map</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="sku"/>
+                <field name="title"/>
+                <filter name="unmatched" string="Mapping issues" domain="[('state', '=', 'unmatched')]"/>
+                <filter name="group_backend" string="Backend" context="{'group_by': 'backend_id'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="seller_os_product_map_action" model="ir.actions.act_window">
+        <field name="name">SKU Mapping</field>
+        <field name="res_model">seller.os.product.map</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'search_default_unmatched': 1}</field>
+    </record>
+
+    <record id="seller_os_transaction_view_list" model="ir.ui.view">
+        <field name="name">seller.os.transaction.list</field>
+        <field name="model">seller.os.transaction</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0">
+                <field name="date"/>
+                <field name="kind"/>
+                <field name="amount" sum="Total"/>
+                <field name="order_ref"/>
+                <field name="sku" optional="show"/>
+                <field name="move_id"/>
+                <field name="currency_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="seller_os_transaction_action" model="ir.actions.act_window">
+        <field name="name">Amazon Settlements</field>
+        <field name="res_model">seller.os.transaction</field>
+        <field name="view_mode">list</field>
+    </record>
+</odoo>

@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="seller_os_backend_view_form" model="ir.ui.view">
+        <field name="name">seller.os.backend.form</field>
+        <field name="model">seller.os.backend</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_test_connection" type="object" string="Test Connection"/>
+                    <button name="action_sync_now" type="object" string="Sync Now" class="btn-primary" invisible="not active"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_logs" type="object" class="oe_stat_button" icon="fa-list">
+                            <field name="log_count" widget="statinfo" string="Sync Logs"/>
+                        </button>
+                        <button name="action_view_issues" type="object" class="oe_stat_button" icon="fa-exclamation-triangle"
+                                invisible="issue_count == 0">
+                            <field name="issue_count" widget="statinfo" string="SKU Issues"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="Amazon.eg"/></h1>
+                    </div>
+                    <div class="alert alert-info" role="status" invisible="last_order_sync">
+                        Needs an Octopus Seller account. Once you save a key, Odoo reads your Amazon orders and settlements
+                        from the address below every 15 minutes. It sends the key and the dates to read from, and nothing
+                        else from this database.
+                    </div>
+                    <div class="alert alert-info" role="status" invisible="not orders_cursor and not finance_cursor">
+                        There is a lot to bring in. The rest continues by itself in the background.
+                    </div>
+                    <group>
+                        <group string="Connection">
+                            <field name="base_url" placeholder="https://seller.octopus-networks.com" groups="base.group_system"/>
+                            <field name="base_url" placeholder="https://seller.octopus-networks.com" readonly="1"
+                                   groups="!base.group_system"/>
+                            <field name="api_key" password="True" groups="base.group_system"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group string="Status">
+                            <field name="last_order_sync"/>
+                            <field name="last_finance_sync"/>
+                            <field name="import_orders_since"/>
+                        </group>
+                        <group string="Sales">
+                            <field name="partner_id" required="1"/>
+                            <field name="team_id"/>
+                            <field name="warehouse_id"/>
+                            <field name="shipping_product_id" required="1"/>
+                            <field name="tax_ids" widget="many2many_tags"/>
+                            <field name="auto_confirm_shipped"/>
+                            <field name="auto_validate_delivery"/>
+                            <field name="auto_invoice"/>
+                            <field name="invoice_journal_id" invisible="not auto_invoice"/>
+                            <field name="invoice_orders_since" invisible="not auto_invoice"/>
+                            <field name="auto_create_product"/>
+                        </group>
+                        <group string="Accounting">
+                            <field name="book_finance"/>
+                            <field name="journal_id" required="book_finance"/>
+                            <field name="clearing_account_id" required="book_finance"/>
+                            <field name="sales_account_id" required="book_finance"/>
+                            <field name="fee_account_id" required="book_finance"/>
+                            <field name="refund_account_id" required="book_finance"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="seller_os_backend_view_list" model="ir.ui.view">
+        <field name="name">seller.os.backend.list</field>
+        <field name="model">seller.os.backend</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="base_url"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="last_order_sync"/>
+                <field name="issue_count"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="seller_os_backend_action" model="ir.actions.act_window">
+        <field name="name">Octopus Seller Backends</field>
+        <field name="res_model">seller.os.backend</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

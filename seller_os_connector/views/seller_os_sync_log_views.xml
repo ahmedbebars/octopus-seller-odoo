@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="seller_os_sync_log_view_list" model="ir.ui.view">
+        <field name="name">seller.os.sync.log.list</field>
+        <field name="model">seller.os.sync.log</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-danger="state == 'failed'" decoration-warning="state == 'partial'"
+                  decoration-success="state == 'success'">
+                <field name="date_start"/>
+                <field name="backend_id"/>
+                <field name="state"/>
+                <!-- short names: with the full ones the headers are cut to "Orders ..." three times -->
+                <field name="orders_created" string="Orders"/>
+                <field name="orders_updated" string="Updated"/>
+                <field name="orders_cancelled" string="Canceled"/>
+                <field name="deliveries_validated" string="Delivered"/>
+                <field name="invoices_created" string="Invoices"/>
+                <field name="transactions_imported" string="Lines"/>
+                <field name="moves_created" string="Entries"/>
+                <field name="error_count" string="Errors"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="seller_os_sync_log_view_form" model="ir.ui.view">
+        <field name="name">seller.os.sync.log.form</field>
+        <field name="model">seller.os.sync.log</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="backend_id"/>
+                            <field name="state"/>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                        </group>
+                        <group>
+                            <field name="orders_created"/>
+                            <field name="orders_updated"/>
+                            <field name="orders_cancelled"/>
+                            <field name="deliveries_validated"/>
+                            <field name="invoices_created"/>
+                            <field name="transactions_imported" string="Settlement lines"/>
+                            <field name="moves_created" string="Journal entries"/>
+                            <field name="error_count"/>
+                        </group>
+                    </group>
+                    <field name="message" readonly="1"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="seller_os_sync_log_action" model="ir.actions.act_window">
+        <field name="name">Sync Logs</field>
+        <field name="res_model">seller.os.sync.log</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

@@ -1,0 +1,32 @@
+{
+    "name": "Amazon Orders Connector",
+    "version": "19.0.1.2.0",
+    "category": "Sales",
+    "summary": "Amazon Egypt, Saudi and UAE orders, deliveries and settlements in Odoo, through an Octopus Seller account",
+    "description": """
+Brings Amazon orders and settled transactions from an Octopus Seller account into Odoo.
+
+External service: the module needs an Octopus Seller account (an online service, free for 14 days, then a paid plan).
+Every 15 minutes Odoo asks that service for new orders and settlements, with the key you enter. It sends the key and the
+dates it reads from, nothing else from your database, and nothing at all before you enter a key.
+Amazon credentials stay in Octopus Seller. Privacy policy: https://seller.octopus-networks.com/en/privacy
+""",
+    "author": "Octopus Networks",
+    "website": "https://seller.octopus-networks.com/en/odoo",
+    "support": "support@octopus-networks.com",
+    "images": ["static/description/cover_screenshot.png"],
+    "license": "LGPL-3",
+    "depends": ["sale_management", "sale_stock", "stock", "account", "mail"],
+    "data": [
+        "security/seller_os_security.xml",
+        "security/ir.model.access.csv",
+        "data/ir_cron_data.xml",
+        "views/seller_os_sync_log_views.xml",
+        "views/seller_os_backend_views.xml",
+        "views/seller_os_product_map_views.xml",
+        "views/sale_order_views.xml",
+        "views/menus.xml",
+    ],
+    "installable": True,
+    "application": True,
+}

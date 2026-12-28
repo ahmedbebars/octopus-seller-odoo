@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record model="res.groups.privilege" id="res_groups_privilege_seller_os">
+        <field name="name">Octopus Seller</field>
+        <field name="category_id" ref="base.module_category_sales"/>
+    </record>
+    <record id="group_seller_os_manager" model="res.groups">
+        <field name="name">Manager</field>
+        <field name="privilege_id" ref="res_groups_privilege_seller_os"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
+    </record>
+
+    <record id="seller_os_backend_rule_company" model="ir.rule">
+        <field name="name">Octopus Seller backend: multi-company</field>
+        <field name="model_id" ref="model_seller_os_backend"/>
+        <field name="global" eval="True"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="seller_os_product_map_rule_company" model="ir.rule">
+        <field name="name">Octopus Seller SKU map: multi-company</field>
+        <field name="model_id" ref="model_seller_os_product_map"/>
+        <field name="global" eval="True"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="seller_os_sync_log_rule_company" model="ir.rule">
+        <field name="name">Octopus Seller sync log: multi-company</field>
+        <field name="model_id" ref="model_seller_os_sync_log"/>
+        <field name="global" eval="True"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="seller_os_transaction_rule_company" model="ir.rule">
+        <field name="name">Octopus Seller transaction: multi-company</field>
+        <field name="model_id" ref="model_seller_os_transaction"/>
+        <field name="global" eval="True"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

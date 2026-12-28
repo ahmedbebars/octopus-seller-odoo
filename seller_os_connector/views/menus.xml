@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_seller_os_root" name="Octopus Seller" sequence="45" web_icon="seller_os_connector,static/description/icon.png"
+              groups="group_seller_os_manager"/>
+    <menuitem id="menu_seller_os_orders" name="Amazon Orders" parent="menu_seller_os_root" action="sale_order_action_amazon" sequence="10"/>
+    <menuitem id="menu_seller_os_transactions" name="Settlements" parent="menu_seller_os_root" action="seller_os_transaction_action" sequence="20"/>
+    <menuitem id="menu_seller_os_mapping" name="SKU Mapping" parent="menu_seller_os_root" action="seller_os_product_map_action" sequence="30"/>
+    <menuitem id="menu_seller_os_config" name="Configuration" parent="menu_seller_os_root" sequence="90"/>
+    <menuitem id="menu_seller_os_backends" name="Backends" parent="menu_seller_os_config" action="seller_os_backend_action" sequence="10"/>
+    <menuitem id="menu_seller_os_logs" name="Sync Logs" parent="menu_seller_os_config" action="seller_os_sync_log_action" sequence="20"/>
+</odoo>
